@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           slingshot-netcfg
-Version:        0.1.3
+Version:        0.1.4
 Release:        1%{?dist}
 Summary:        Slingshot HSN provisioning from LLDP
 License:        MIT
@@ -109,6 +109,10 @@ if systemctl -q is-active NetworkManager.service 2>/dev/null; then systemctl rel
 %config(noreplace) %{_sysconfdir}/security/limits.d/99-%{name}.conf
 
 %changelog
+* Fri Dec 04 2026 Tiziano Müller <tiziano.mueller@hpe.com> - 0.1.4-1
+- No package changes; the source adds cxi-rh-supervisor for Talos, which
+  systemd hosts don't need (they use the cxi_rh@ units)
+
 * Thu Oct 22 2026 Tiziano Müller <tiziano.mueller@hpe.com> - 0.1.3-1
 - Ship slingshot-netcfg-ready@.path and .target for ordering units
   after an interface is provisioned
