@@ -77,6 +77,32 @@ depends:
   - path: /run/slingshot-netcfg/hsn0.ready
 ```
 
+## cxi-rh-supervisor
+
+A second command for hosts without systemd's per-device `cxi_rh@cxiN` units
+(Talos Linux): one service runs a CXI retry handler (`cxi_rh`) per configured
+device. It waits for `/dev/cxiN`, starts `cxi_rh --device=cxiN`, restarts it
+after it exits (backoff 1 s doubling to 30 s, reset after a minute of uptime),
+and relays its output with the syslog priority mapped to the log level.
+SIGTERM/SIGINT stop the handlers with SIGTERM (`cxi_rh` then restores the NIC's
+retry defaults) and wait for them; SIGHUP is forwarded (state dump).
+
+```
+cxi-rh-supervisor [--config PATH] [--cxi-rh PATH] [--log-level LEVEL]
+```
+
+The config file (`/etc/cxi-rh-supervisor.toml`) is required:
+
+```toml
+restart = "always"   # or "never": leave a handler down after it exits
+
+[[device]]
+name = "cxi0"
+```
+
+On Talos, provide it per node with an `ExtensionServiceConfig` named after the
+extension service (`slingshot-cxi-rh`), mounted at `/etc/cxi-rh-supervisor.toml`.
+
 ## Bring-up
 
 ![Bring-up of one Cassini NIC](docs/hsn-bringup.svg)

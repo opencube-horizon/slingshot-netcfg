@@ -1,6 +1,6 @@
 # Static binaries:
 #
-#   make binaries            # dist/slingshot-netcfg-linux-{amd64,arm64} + SHA256SUMS
+#   make binaries            # dist/{slingshot-netcfg,cxi-rh-supervisor}-linux-{amd64,arm64} + SHA256SUMS
 #
 # Checks (tools pinned in tools/go.mod, built with the repo's toolchain):
 #
@@ -17,6 +17,7 @@ GO ?= go
 ARCHES ?= amd64 arm64
 DIST ?= dist
 BINARY := slingshot-netcfg
+COMMANDS := $(BINARY) cxi-rh-supervisor
 
 PLANTUML ?= plantuml
 
@@ -29,11 +30,11 @@ PNGS := $(DIAGRAMS:.puml=.png)
 # Same flags as the Talos and RPM builds (spec NFR-1): static, -trimpath.
 binaries:
 	rm -rf $(DIST) && mkdir -p $(DIST)
-	for arch in $(ARCHES); do \
+	for arch in $(ARCHES); do for cmd in $(COMMANDS); do \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(GO) build -trimpath \
-			-o $(DIST)/$(BINARY)-linux-$$arch ./cmd/$(BINARY) || exit 1; \
-	done
-	cd $(DIST) && sha256sum $(BINARY)-linux-* > SHA256SUMS
+			-o $(DIST)/$$cmd-linux-$$arch ./cmd/$$cmd || exit 1; \
+	done; done
+	cd $(DIST) && sha256sum *-linux-* > SHA256SUMS
 
 clean:
 	rm -rf $(DIST)
