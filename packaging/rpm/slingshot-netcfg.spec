@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           slingshot-netcfg
-Version:        0.1.4
+Version:        0.1.5
 Release:        1%{?dist}
 Summary:        Slingshot HSN provisioning from LLDP
 License:        MIT
@@ -109,6 +109,10 @@ if systemctl -q is-active NetworkManager.service 2>/dev/null; then systemctl rel
 %config(noreplace) %{_sysconfdir}/security/limits.d/99-%{name}.conf
 
 %changelog
+* Tue Dec 15 2026 Tiziano Müller <tiziano.mueller@hpe.com> - 0.1.5-1
+- Configure the MACs of SR-IOV virtual functions (sriov.mode, off by
+  default)
+
 * Fri Dec 04 2026 Tiziano Müller <tiziano.mueller@hpe.com> - 0.1.4-1
 - No package changes; the source adds cxi-rh-supervisor for Talos, which
   systemd hosts don't need (they use the cxi_rh@ units)
