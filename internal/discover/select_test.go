@@ -113,3 +113,34 @@ func TestSelect_findsVLANsOfSelectedInterfaces(t *testing.T) {
 		t.Errorf("ifaces = %+v, vlans = %+v", ifaces, vlans)
 	}
 }
+
+func TestSelector_readsSRIOVState_ofPF(t *testing.T) {
+	cases := map[string]struct {
+		autoprobe string // "" leaves the file out (no SR-IOV)
+		want      bool
+	}{
+		"off":       {"0", false},
+		"on":        {"1", true},
+		"no SR-IOV": {"", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := fakeSys(t, "hsn0", "0003:01:00.0", "0x17db", "0x0501", true)
+			pciDir := filepath.Join(root, "devices", "pci0003:00", "0003:00:00.0", "0003:01:00.0")
+			if tc.autoprobe != "" {
+				if err := os.WriteFile(filepath.Join(pciDir, "sriov_drivers_autoprobe"), []byte(tc.autoprobe+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink("../0003:01:00.2", filepath.Join(pciDir, "virtfn1")); err != nil {
+				t.Fatal(err)
+			}
+
+			ifaces, _ := selector(root).Select([]netapply.Link{{Index: 2, Name: "hsn0"}})
+
+			if len(ifaces) != 1 || ifaces[0].Autoprobe != tc.want || ifaces[0].VFAddrs[1] != "0003:01:00.2" {
+				t.Errorf("ifaces = %+v, want autoprobe %v and VF 1 at 0003:01:00.2", ifaces, tc.want)
+			}
+		})
+	}
+}

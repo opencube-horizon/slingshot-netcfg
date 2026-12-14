@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/opencube-horizon/slingshot-netcfg/internal/config"
 	"github.com/opencube-horizon/slingshot-netcfg/internal/craytlv"
 	"github.com/opencube-horizon/slingshot-netcfg/internal/desired"
 	"github.com/opencube-horizon/slingshot-netcfg/internal/discover"
@@ -77,7 +78,7 @@ func (r *Reconciler) writeReady(i discover.Iface, s *ifaceState) {
 	s.ready = c
 }
 
-func (r *Reconciler) writeState(sel []tracked, st netapply.State) {
+func (r *Reconciler) writeState(sel []tracked, st netapply.State, vfs map[string][]desired.VF) {
 	if r.DryRun {
 		return
 	}
@@ -93,6 +94,9 @@ func (r *Reconciler) writeState(sel []tracked, st netapply.State) {
 			entry.Applied = configOf(s.target)
 		} else if addrs := st.Addrs[name]; len(addrs) > 0 {
 			entry.Applied = &status.Config{MAC: t.Link.MAC.String(), Addr: addrs[0].Prefix.String(), MTU: t.Link.MTU}
+		}
+		if r.Cfg.SRIOV.Mode != config.VFModeOff {
+			entry.VFs, entry.VFIssue = vfStatus(t, vfs[name]), withVFHint(s.vfIssue)
 		}
 		doc.Interfaces = append(doc.Interfaces, entry)
 	}

@@ -15,8 +15,8 @@ import (
 //
 //sumtype:decl
 type Op interface {
-	// Iface is the HSN interface the operation belongs to, or "" for
-	// host-wide operations; failures are attributed to it (backoff).
+	// Iface is the HSN interface the operation belongs to, or "" if it isn't
+	// attributed to one; failures are attributed to it (backoff).
 	Iface() string
 	String() string
 	op()
@@ -90,6 +90,16 @@ type FlushNeighbors struct {
 	Prefix netip.Prefix
 }
 
+// SetVF changes the admin configuration of virtual function VF through its
+// PF: Restrict turns trust off and spoof checking on, a non-nil MAC sets the MAC.
+type SetVF struct {
+	PF       string
+	Index    int
+	VF       int
+	MAC      net.HardwareAddr
+	Restrict bool
+}
+
 // Iface implements Op.
 func (o SetSysctl) Iface() string { return o.Owner }
 
@@ -126,6 +136,10 @@ func (DelRoute) Iface() string { return "" }
 // Iface implements Op.
 func (o FlushNeighbors) Iface() string { return o.Owner }
 
+// Iface implements Op. VF operations aren't attributed to the PF: a failing
+// VF must not hold back the PF's provisioning or readiness.
+func (SetVF) Iface() string { return "" }
+
 func (SetSysctl) op()      {}
 func (SetLink) op()        {}
 func (LinkUp) op()         {}
@@ -138,6 +152,7 @@ func (DelAddr) op()        {}
 func (ReplaceRoute) op()   {}
 func (DelRoute) op()       {}
 func (FlushNeighbors) op() {}
+func (SetVF) op()          {}
 
 func (o SetSysctl) String() string { return fmt.Sprintf("sysctl %s=%s", o.Path, o.Value) }
 func (o SetLink) String() string {
@@ -161,6 +176,17 @@ func (o ReplaceRoute) String() string { return "route replace " + routeString(o.
 func (o DelRoute) String() string     { return "route del " + routeString(o.Route) }
 func (o FlushNeighbors) String() string {
 	return fmt.Sprintf("neigh flush dev %s and to %s", o.Dev, o.Prefix)
+}
+
+func (o SetVF) String() string {
+	s := fmt.Sprintf("link %s vf %d", o.PF, o.VF)
+	if o.MAC != nil {
+		s += " mac " + o.MAC.String()
+	}
+	if o.Restrict {
+		s += " trust off spoofchk on"
+	}
+	return s
 }
 
 func ruleString(r desired.Rule) string {

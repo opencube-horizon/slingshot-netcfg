@@ -25,7 +25,8 @@ func TestLoad_returnsDefaults_whenFileMissing(t *testing.T) {
 	if cfg.ResyncInterval != 60*time.Second || cfg.LLDPD.PollInterval != 3*time.Second ||
 		cfg.Routing.Protocol != 205 || cfg.Routing.TableBase != 200 || !cfg.IPv6.Disable ||
 		cfg.OrgTLV.OUI != [3]byte{0x00, 0x0e, 0xab} || cfg.OrgTLV.Subtype != 1 ||
-		len(cfg.Interfaces.PCIIDs) != 1 || cfg.Interfaces.PCIIDs[0] != (PCIID{0x17db, 0x0501}) {
+		len(cfg.Interfaces.PCIIDs) != 1 || cfg.Interfaces.PCIIDs[0] != (PCIID{0x17db, 0x0501}) ||
+		cfg.SRIOV.Mode != VFModeOff || cfg.SRIOV.PermAddrPrefix != 0xfe {
 		t.Errorf("defaults differ from spec §6.13: %+v", cfg)
 	}
 	if !cfg.Interfaces.NamePattern.MatchString("hsn0") || cfg.Interfaces.NamePattern.MatchString("eth0") {
@@ -65,6 +66,9 @@ func TestLoad_rejectsInvalidValues(t *testing.T) {
 		"reserved protocol":  "[routing]\nprotocol = 2\n",
 		"protocol too large": "[routing]\nprotocol = 300\n",
 		"subtype too large":  "[org_tlv]\nsubtype = 256\n",
+		"unknown VF mode":    "[sriov]\nmode = \"auto\"\n",
+		"multicast prefix":   "[sriov]\npermaddr_prefix = \"03\"\n",
+		"universal prefix":   "[sriov]\npermaddr_prefix = \"00\"\n",
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -72,6 +76,16 @@ func TestLoad_rejectsInvalidValues(t *testing.T) {
 				t.Errorf("err = %v, want ErrInvalid", err)
 			}
 		})
+	}
+}
+
+func TestLoad_readsVFModeAndPrefix(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "[sriov]\nmode = \"permaddr\"\npermaddr_prefix = \"0e\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SRIOV.Mode != VFModePermAddr || cfg.SRIOV.PermAddrPrefix != 0x0e {
+		t.Errorf("sriov = %+v, want permaddr with prefix 0e", cfg.SRIOV)
 	}
 }
 

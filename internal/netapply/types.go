@@ -18,9 +18,21 @@ type Link struct {
 	Kind        string // netlink kind, e.g. "vlan"; empty for physical devices
 	ParentIndex int
 	MAC         net.HardwareAddr
-	MTU         int
-	Up          bool // administratively up (IFF_UP)
-	Running     bool // carrier (IFF_RUNNING)
+	// PermMAC is the burned-in MAC, which MAC changes leave in place.
+	PermMAC net.HardwareAddr
+	MTU     int
+	Up      bool // administratively up (IFF_UP)
+	Running bool // carrier (IFF_RUNNING)
+	// VFs are the SR-IOV virtual functions as the PF reports them.
+	VFs []VF
+}
+
+// VF is the admin configuration of one SR-IOV virtual function, held by its PF.
+type VF struct {
+	ID       int
+	MAC      net.HardwareAddr
+	Trust    bool
+	SpoofChk bool
 }
 
 // Addr is an observed global-scope IPv4 address.

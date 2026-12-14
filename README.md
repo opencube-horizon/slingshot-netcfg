@@ -77,6 +77,83 @@ depends:
   - path: /run/slingshot-netcfg/hsn0.ready
 ```
 
+## SR-IOV virtual functions
+
+slingshot-netcfg can also set the admin configuration of every virtual function
+of every selected `hsnN`, through the PF (like `ip link set hsnN vf K …`): a MAC,
+trust off (the VF can't pick another MAC) and spoof checking on. How the VF MAC
+is chosen depends on how the fabric forwards to VFs, which slingshot-netcfg
+can't find out (neither the LLDP TLV nor anything else it can reach tells), so
+it's chosen in the configuration:
+
+```toml
+[sriov]
+mode = "off"             # "off" (default), "ama" or "permaddr"
+permaddr_prefix = "fe"   # first octet of the MACs of "permaddr"
+```
+
+- `off`: VFs are left alone.
+- `ama`: derivative AMAs. VF K gets the PF's AMA with K+1 as endpoint index in
+  the third octet: VF 0 of `02:00:00:00:00:01` gets `02:00:01:00:00:01`. The
+  switch forwards them to the PF's port only if the fabric leaves that octet out
+  of the AMA match:
+
+  ```sh
+  fmctl update /fabric/topology-policies/template-policy \
+      fabricPropertyMap.baseMacPrefix=02 fabricPropertyMap.baseMacPrefixMask=FF:FF:00:00:00:00
+  ```
+
+  (see "Configure AMA for SR-IOV multiple endpoints per node" in the HPE
+  Slingshot Administration Guide). HPE assigns endpoints 01 to FE to VFs;
+  slingshot-netcfg uses only 01 to EF and keeps F0 to FE back for user-space
+  endpoints such as DPDK clients. The mode waits for the PF's AMA from LLDP.
+- `permaddr`: for fabrics with MAC learning instead (HPE Slingshot 3.1.0 and
+  later; `fmcli configure mac-address-table mac-learning enable`). VF K gets a
+  MAC derived from the PF's permanent MAC (`permaddr` in `ip link`), so it stays
+  the same across reboots: `permaddr_prefix`, K+1, and the last four octets of
+  the permanent MAC, e.g. `fe:01:a6:94:c9:05` for VF 0 of a NIC with permanent
+  MAC `00:40:a6:94:c9:05`. These are unique as long as the permanent MACs differ
+  in their last four octets, as they do within one vendor's OUI.
+  `permaddr_prefix` must be a locally administered unicast octet and must differ
+  from the fabric's `baseMacPrefix`: the fabric doesn't learn MACs that match the
+  AMA prefix; once the PF's AMA is known from LLDP, a clash leaves the VFs
+  alone with a warning. MAC learning holds at most 1024 MACs per fabric, which
+  bounds the number of VFs.
+
+slingshot-netcfg doesn't create, bind or configure VFs otherwise; their IP
+addresses belong to whoever uses them (a container's CNI, a VM's guest
+configuration).
+
+The MAC has to be in place before a driver binds a VF, so create VFs with
+autoprobe off:
+
+```sh
+echo 0 > /sys/bus/pci/devices/0000:03:00.0/sriov_drivers_autoprobe
+echo 2 > /sys/bus/pci/devices/0000:03:00.0/sriov_numvfs
+```
+
+With autoprobe on, the VFs are left alone, with one warning per interface and
+the reason in `vfIssue` in `state.json`, which also lists the VFs (`vfs`).
+
+Once a VF's configuration is in place, `<VF PCI address>.ready` (`pf=`, `vf=`,
+`pci=`, `mac=`) appears next to `hsnN.ready`; bind the VF only then, e.g. to
+`cxi_ss1` (with autoprobe off, the kernel binds a VF only through
+`driver_override`), or to `vfio-pci` for a VM:
+
+```sh
+echo cxi_ss1 > /sys/bus/pci/devices/0000:03:00.1/driver_override
+echo 0000:03:00.1 > /sys/bus/pci/drivers/cxi_ss1/bind
+```
+
+The path unit works for the readiness file too:
+`slingshot-netcfg-ready@0000:03:00.1.path`. Unlike `hsnN.ready`, the file is
+removed again when the VF disappears or loses its configuration. Changing the
+number of VFs triggers a pass, so files come and go within about two seconds
+(measured on a Cassini 1 node: removed 0.4 s after `sriov_numvfs` went to 0,
+written again 1.8 s after it went back to 1). Whether VFs keep their
+configuration across such a change depends on the cxi driver version;
+slingshot-netcfg restores it either way.
+
 ## cxi-rh-supervisor
 
 A second command for hosts without systemd's per-device `cxi_rh@cxiN` units

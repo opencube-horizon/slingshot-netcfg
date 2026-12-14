@@ -42,6 +42,10 @@ type file struct {
 	IPv6 struct {
 		Disable bool `toml:"disable"`
 	} `toml:"ipv6"`
+	SRIOV struct {
+		Mode           vfMode `toml:"mode"`
+		PermAddrPrefix octet  `toml:"permaddr_prefix"`
+	} `toml:"sriov"`
 	Security struct {
 		Landlock bool `toml:"landlock"`
 	} `toml:"security"`
@@ -65,8 +69,32 @@ func defaultFile() file {
 	f.Routing.MoveLocalRule = true
 	f.Routing.VLANs = true
 	f.IPv6.Disable = true
+	f.SRIOV.PermAddrPrefix = octet{0xfe}
 	f.Security.Landlock = true
 	return f
+}
+
+type vfMode struct{ m VFMode }
+
+func (v *vfMode) UnmarshalText(b []byte) error {
+	m, ok := vfModeNames[string(b)]
+	if !ok {
+		return fmt.Errorf("%w: sriov.mode %q, want off, ama or permaddr", ErrInvalid, b)
+	}
+	v.m = m
+	return nil
+}
+
+// octet is the first octet of a locally administered unicast MAC.
+type octet struct{ b byte }
+
+func (o *octet) UnmarshalText(b []byte) error {
+	v, err := strconv.ParseUint(strings.TrimPrefix(string(b), "0x"), 16, 8)
+	if err != nil || v&0x03 != 0x02 {
+		return fmt.Errorf("%w: sriov.permaddr_prefix %q, want a locally administered unicast octet such as fe", ErrInvalid, b)
+	}
+	o.b = byte(v)
+	return nil
 }
 
 type duration struct{ d time.Duration }

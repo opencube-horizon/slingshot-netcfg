@@ -47,21 +47,33 @@ func (k *Kernel) Apply(op Op) error {
 	case DelAddr:
 		return k.Handle.AddrDel(linkRef(o.Index), &netlink.Addr{IPNet: ipNet(o.Prefix)})
 	case ReplaceRoute:
-		r, err := k.route(o.Route)
-		if err != nil {
-			return err
-		}
-		return k.Handle.RouteReplace(r)
+		return k.withRoute(o.Route, k.Handle.RouteReplace)
 	case DelRoute:
-		r, err := k.route(o.Route)
-		if err != nil {
-			return err
-		}
-		return k.Handle.RouteDel(r)
+		return k.withRoute(o.Route, k.Handle.RouteDel)
 	case FlushNeighbors:
 		return k.flushNeighbors(o)
+	case SetVF:
+		return k.setVF(o)
 	}
 	return fmt.Errorf("netapply: unhandled operation %T", op)
+}
+
+func (k *Kernel) setVF(o SetVF) error {
+	pf := linkRef(o.Index)
+	if o.Restrict {
+		if err := k.Handle.LinkSetVfTrust(pf, o.VF, false); err != nil {
+			return fmt.Errorf("vf %d trust off: %w", o.VF, err)
+		}
+		if err := k.Handle.LinkSetVfSpoofchk(pf, o.VF, true); err != nil {
+			return fmt.Errorf("vf %d spoof checking on: %w", o.VF, err)
+		}
+	}
+	if o.MAC != nil {
+		if err := k.Handle.LinkSetVfHardwareAddr(pf, o.VF, o.MAC); err != nil {
+			return fmt.Errorf("vf %d set MAC: %w", o.VF, err)
+		}
+	}
+	return nil
 }
 
 func (k *Kernel) setLink(o SetLink) error {
@@ -137,6 +149,14 @@ func localRule(r LocalRule) *netlink.Rule {
 	nr.Table = desired.TableLocal
 	nr.Protocol = r.Protocol
 	return nr
+}
+
+func (k *Kernel) withRoute(r desired.Route, apply func(*netlink.Route) error) error {
+	route, err := k.route(r)
+	if err != nil {
+		return err
+	}
+	return apply(route)
 }
 
 func (k *Kernel) route(r desired.Route) (*netlink.Route, error) {

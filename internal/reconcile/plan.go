@@ -35,9 +35,13 @@ type Input struct {
 	// SeenVLANAddrs are VLAN addresses already present in an earlier pass;
 	// neighbor cleanup only runs for new ones.
 	SeenVLANAddrs map[netip.Prefix]bool
+	// VFs is the wanted VF configuration per interface; the VFs of
+	// interfaces without an entry are left alone.
+	VFs map[string][]desired.VF
 }
 
-// Plan returns the operations of one pass in the order of §6.6.
+// Plan returns the operations of one pass in the order of §6.6, followed by
+// the VF operations.
 func Plan(in Input) []netapply.Op {
 	want := wantRouting(in)
 	addrOps, flushes := planAddrs(in)
@@ -54,7 +58,8 @@ func Plan(in Input) []netapply.Op {
 	ops = append(ops, planAddRoutes(want.routes, in)...)
 	ops = append(ops, planCleanup(want, in.State)...)
 	ops = append(ops, flushes...)
-	return append(ops, planVLANFlushes(in)...)
+	ops = append(ops, planVLANFlushes(in)...)
+	return append(ops, planVFs(in)...)
 }
 
 // routing is the desired policy routing of a pass.

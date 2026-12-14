@@ -44,6 +44,7 @@ type Reconciler struct {
 	lastPoll   time.Time
 	ifs        map[string]*ifaceState
 	seenVLAN   map[netip.Prefix]bool
+	vfReady    map[string]status.VFReady
 	lastDoc    string
 	lastFast   bool
 	sentFast   bool
@@ -62,6 +63,7 @@ const debounce = 500 * time.Millisecond
 func (r *Reconciler) Run(ctx context.Context, results <-chan lldpd.Result, triggers <-chan struct{}, fast chan bool) error {
 	r.ifs = map[string]*ifaceState{}
 	r.seenVLAN = map[netip.Prefix]bool{}
+	r.vfReady = map[string]status.VFReady{}
 	resync := time.NewTicker(r.Cfg.ResyncInterval)
 	defer resync.Stop()
 	var watchdog <-chan time.Time

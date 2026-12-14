@@ -93,6 +93,20 @@ func (k *fakeKernel) Apply(op netapply.Op) error {
 	case netapply.DelRoute:
 		k.st.Routes = slices.DeleteFunc(k.st.Routes, func(r desired.Route) bool { return r == o.Route })
 	case netapply.FlushNeighbors:
+	case netapply.SetVF:
+		vfs := slices.Clone(k.links[0].VFs)
+		for i := range vfs {
+			if vfs[i].ID != o.VF {
+				continue
+			}
+			if o.MAC != nil {
+				vfs[i].MAC = o.MAC
+			}
+			if o.Restrict {
+				vfs[i].Trust, vfs[i].SpoofChk = false, true
+			}
+		}
+		k.links[0].VFs = vfs
 	default:
 		return errors.New("fake kernel: unhandled op")
 	}

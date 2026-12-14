@@ -56,6 +56,9 @@ type ifaceState struct {
 	noNeighborWarned bool
 	viewErr          error
 	ready            *status.Config
+	// vfIssue is why the VFs are left alone although sriov.mode isn't off
+	// (logged once).
+	vfIssue error
 }
 
 func (s *ifaceState) blocked(now time.Time) bool { return now.Before(s.notBefore) }

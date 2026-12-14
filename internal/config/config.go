@@ -26,6 +26,7 @@ type Config struct {
 	Apply          Apply
 	Routing        Routing
 	IPv6           IPv6
+	SRIOV          SRIOV
 	Security       Security
 }
 
@@ -71,6 +72,42 @@ type Routing struct {
 // IPv6 controls IPv6 on HSN interfaces (§6.8).
 type IPv6 struct {
 	Disable bool
+}
+
+// SRIOV controls the admin settings of the HSN interfaces' virtual functions:
+// all VFs of all selected interfaces get a MAC according to Mode, trust off
+// and spoof checking on, unless Mode is VFModeOff.
+type SRIOV struct {
+	Mode VFMode
+	// PermAddrPrefix is the first octet of the MACs of VFModePermAddr.
+	PermAddrPrefix byte
+}
+
+// VFMode selects how VFs get their MACs.
+type VFMode int
+
+// VF modes.
+const (
+	// VFModeOff leaves the VFs alone.
+	VFModeOff VFMode = iota
+	// VFModeAMA gives each VF a derivative AMA: its PF's AMA with VF index + 1
+	// as endpoint index in the third octet. The fabric must match AMAs with
+	// baseMacPrefixMask FF:FF:00:00:00:00.
+	VFModeAMA
+	// VFModePermAddr gives each VF a MAC derived from its PF's permanent MAC,
+	// for fabrics that learn MACs.
+	VFModePermAddr
+)
+
+var vfModeNames = map[string]VFMode{"off": VFModeOff, "ama": VFModeAMA, "permaddr": VFModePermAddr}
+
+func (m VFMode) String() string {
+	for name, mode := range vfModeNames {
+		if mode == m {
+			return name
+		}
+	}
+	return fmt.Sprintf("VFMode(%d)", int(m))
 }
 
 // Security controls self-confinement (§6.15).
@@ -167,6 +204,7 @@ func fromFile(f file) (Config, error) {
 			VLANs:         f.Routing.VLANs,
 		},
 		IPv6:     IPv6{Disable: f.IPv6.Disable},
+		SRIOV:    SRIOV{Mode: f.SRIOV.Mode.m, PermAddrPrefix: f.SRIOV.PermAddrPrefix.b},
 		Security: Security{Landlock: f.Security.Landlock},
 	}, nil
 }

@@ -84,6 +84,8 @@ func kinds(ops []netapply.Op) []string {
 			k = "-route"
 		case netapply.FlushNeighbors:
 			k = "flush"
+		case netapply.SetVF:
+			k = "vf"
 		}
 		if len(out) == 0 || out[len(out)-1] != k {
 			out = append(out, k)

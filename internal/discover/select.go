@@ -6,6 +6,7 @@ package discover
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,6 +23,10 @@ type Iface struct {
 	Link netapply.Link
 	N    int
 	PCI  string
+	// Autoprobe is the PF's sriov_drivers_autoprobe: new VFs get a driver at once.
+	Autoprobe bool
+	// VFAddrs maps VF indices to their PCI addresses.
+	VFAddrs map[int]string
 }
 
 // VLAN is an HSN VLAN interface.
@@ -78,11 +83,11 @@ func (s Selector) pick(l netapply.Link) (Iface, bool) {
 	if !ok {
 		return Iface{}, false
 	}
-	pci, id, err := s.resolvePCI(l.Name)
+	dir, id, err := s.resolvePCI(l.Name)
 	if err != nil || !slices.Contains(s.PCIIDs, id) {
 		return Iface{}, false
 	}
-	return Iface{Link: l, N: n, PCI: pci}, true
+	return Iface{Link: l, N: n, PCI: filepath.Base(dir), Autoprobe: readAutoprobe(dir), VFAddrs: readVFAddrs(dir)}, true
 }
 
 func matchName(re *regexp.Regexp, name string) (int, bool) {
@@ -95,7 +100,8 @@ func matchName(re *regexp.Regexp, name string) (int, bool) {
 }
 
 // resolvePCI finds the nearest PCI device above the interface's sysfs device
-// (cxi_eth netdevs may hang off an auxiliary device) and reads its IDs.
+// (cxi_eth netdevs may hang off an auxiliary device), returns its directory
+// and reads its IDs.
 // SR-IOV virtual functions are rejected: they never receive LLDP (§6.2).
 func (s Selector) resolvePCI(ifname string) (string, config.PCIID, error) {
 	dev, err := filepath.EvalSymlinks(filepath.Join(s.SysRoot, "class", "net", ifname, "device"))
@@ -114,9 +120,34 @@ func (s Selector) resolvePCI(ifname string) (string, config.PCIID, error) {
 		if err1 != nil || err2 != nil {
 			return "", config.PCIID{}, fmt.Errorf("read PCI IDs of %s: %w", d, errors.Join(err1, err2))
 		}
-		return filepath.Base(d), config.PCIID{Vendor: vendor, Device: device}, nil
+		return d, config.PCIID{Vendor: vendor, Device: device}, nil
 	}
 	return "", config.PCIID{}, fmt.Errorf("no PCI device above %s", dev)
+}
+
+// readAutoprobe reads sriov_drivers_autoprobe of a PF. A PF without SR-IOV
+// has no such file (false); any other read failure counts as true, which
+// leaves the VFs alone.
+func readAutoprobe(pciDir string) bool {
+	b, err := os.ReadFile(filepath.Join(pciDir, "sriov_drivers_autoprobe"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	return err != nil || strings.TrimSpace(string(b)) != "0"
+}
+
+// readVFAddrs maps VF indices to PCI addresses through the PF's virtfnN links.
+func readVFAddrs(pciDir string) map[int]string {
+	links, _ := filepath.Glob(filepath.Join(pciDir, "virtfn*")) // the pattern is valid
+	out := make(map[int]string, len(links))
+	for _, l := range links {
+		n, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(l), "virtfn"))
+		target, lerr := os.Readlink(l)
+		if err == nil && lerr == nil {
+			out[n] = filepath.Base(target)
+		}
+	}
+	return out
 }
 
 func readHex(path string) (uint16, error) {

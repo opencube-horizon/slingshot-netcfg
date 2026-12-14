@@ -35,12 +35,25 @@ func (k *Kernel) ObserveLinks() ([]Link, error) {
 			Kind:        kind,
 			ParentIndex: a.ParentIndex,
 			MAC:         a.HardwareAddr,
+			PermMAC:     a.PermHWAddr,
 			MTU:         a.MTU,
 			Up:          a.Flags&net.FlagUp != 0,
 			Running:     a.RawFlags&unix.IFF_RUNNING != 0,
+			VFs:         vfsOf(a.Vfs),
 		})
 	}
 	return out, nil
+}
+
+func vfsOf(infos []netlink.VfInfo) []VF {
+	if len(infos) == 0 {
+		return nil
+	}
+	out := make([]VF, 0, len(infos))
+	for _, v := range infos {
+		out = append(out, VF{ID: v.ID, MAC: v.Mac, Trust: v.Trust != 0, SpoofChk: v.Spoofchk})
+	}
+	return out
 }
 
 // Observe reads addresses, owned rules and routes, local rules, and the

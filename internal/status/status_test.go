@@ -22,6 +22,30 @@ func TestWriteReady_writesKeyValueLines(t *testing.T) {
 	}
 }
 
+func TestVFReadyAddrs_listsOnlyVFFiles(t *testing.T) {
+	w := Writer{Dir: t.TempDir()}
+	if err := w.WriteReady("hsn0", "0003:01:00.0", Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteVFReady(VFReady{PF: "hsn0", VF: 0, PCI: "0003:01:00.1", MAC: "02:00:00:10:00:37"}); err != nil {
+		t.Fatal(err)
+	}
+
+	addrs, err := w.VFReadyAddrs()
+
+	if err != nil || len(addrs) != 1 || addrs[0] != "0003:01:00.1" {
+		t.Errorf("VFReadyAddrs = %v, %v; want only 0003:01:00.1", addrs, err)
+	}
+}
+
+func TestRemoveVFReady_succeeds_whenFileAbsent(t *testing.T) {
+	w := Writer{Dir: t.TempDir()}
+
+	if err := w.RemoveVFReady("0003:01:00.1"); err != nil {
+		t.Errorf("RemoveVFReady = %v, want nil", err)
+	}
+}
+
 func TestWriteState_roundTrips_andLeavesNoTempFiles(t *testing.T) {
 	w := Writer{Dir: t.TempDir()}
 	doc := Document{

@@ -34,12 +34,16 @@ func (r *Reconciler) pass(now time.Time) bool {
 
 	sel := r.trackSelection(ifaces)
 	views := make(map[string]View, len(sel))
+	vfs := make(map[string][]desired.VF, len(sel))
 	for _, t := range sel {
 		t.state.pci, t.state.running, t.state.lldpGroup = t.PCI, t.Link.Running, st.LLDPGroup[t.Link.Name]
 		views[t.Link.Name] = r.view(t.Link.Name, t.state, now)
+		if want := r.wantVFs(t, views[t.Link.Name]); want != nil {
+			vfs[t.Link.Name] = want
+		}
 	}
 
-	ops := Plan(Input{Cfg: r.Cfg, State: st, Ifaces: ifaces, VLANs: vlans, Views: views, SeenVLANAddrs: r.seenVLAN})
+	ops := Plan(Input{Cfg: r.Cfg, State: st, Ifaces: ifaces, VLANs: vlans, Views: views, SeenVLANAddrs: r.seenVLAN, VFs: vfs})
 	pending := r.execute(ops, now)
 	if r.DryRun {
 		r.Log.Info("dry run: nothing applied", "operations", len(ops))
@@ -66,7 +70,8 @@ func (r *Reconciler) pass(now time.Time) bool {
 		allProvisioned = allProvisioned && phase == PhaseProvisioned
 		r.writeReady(t.Iface, s)
 	}
-	r.writeState(sel, st)
+	r.syncVFReady(sel, vfs)
+	r.writeState(sel, st, vfs)
 	return allProvisioned
 }
 
